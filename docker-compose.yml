@@ -1,0 +1,208 @@
+services:
+  frontend:
+    build:
+      context: .
+      target: development
+    profiles: [dev]
+    init: true
+    environment:
+      TZ: Africa/Casablanca
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - app
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      start_period: 20s
+      retries: 5
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    init: true
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-app_tva_dev}
+      DB_APP_USER: ${DB_APP_USER:-tva_app}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-local-dev-only-placeholder}
+      API_WORKERS: ${API_WORKERS:-1}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?MFA_ENCRYPTION_KEY requis (voir .env.example)}
+    depends_on:
+      db:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    networks:
+      - app
+      - database
+
+  migrator:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    profiles: [tools]
+    init: true
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-app_tva_dev}
+      DB_MIGRATOR_USER: ${DB_MIGRATOR_USER:-tva_migrator}
+      DB_MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:-local-dev-only-placeholder}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      APP_ENV: ${APP_ENV:-development}
+      DEV_SEED_PASSWORD: ${DEV_SEED_PASSWORD:-}
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    networks: [database]
+
+  db-test:
+    image: postgres:17.12-alpine3.24
+    profiles: [test]
+    environment:
+      POSTGRES_DB: app_tva_test
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only-placeholder}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-local-dev-only-placeholder}
+      DB_MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:-local-dev-only-placeholder}
+      DB_AUDIT_PASSWORD: ${DB_AUDIT_PASSWORD:-local-dev-only-placeholder}
+      DB_BACKUP_PASSWORD: ${DB_BACKUP_PASSWORD:-local-dev-only-placeholder}
+      TZ: Africa/Casablanca
+      PGTZ: Africa/Casablanca
+    tmpfs:
+      - /var/lib/postgresql/data:rw,noexec,nosuid,size=512m
+    volumes:
+      - ./db/bootstrap:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app_tva_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [database]
+
+  db-test-runner:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    profiles: [test]
+    init: true
+    environment:
+      APP_ENV: test
+      POSTGRES_HOST: db-test
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: app_tva_test
+      DB_APP_USER: tva_app
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-local-dev-only-placeholder}
+      DB_MIGRATOR_USER: tva_migrator
+      DB_MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:-local-dev-only-placeholder}
+      DB_AUDIT_USER: tva_auditor
+      DB_AUDIT_PASSWORD: ${DB_AUDIT_PASSWORD:-local-dev-only-placeholder}
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db-test:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    networks: [database]
+
+  db:
+    image: postgres:17.12-alpine3.24
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-app_tva_dev}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only-placeholder}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-local-dev-only-placeholder}
+      DB_MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:-local-dev-only-placeholder}
+      DB_AUDIT_PASSWORD: ${DB_AUDIT_PASSWORD:-local-dev-only-placeholder}
+      DB_BACKUP_PASSWORD: ${DB_BACKUP_PASSWORD:-local-dev-only-placeholder}
+      TZ: Africa/Casablanca
+      PGTZ: Africa/Casablanca
+    command:
+      - postgres
+      - -c
+      - max_connections=${POSTGRES_MAX_CONNECTIONS:-30}
+      - -c
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-256MB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/bootstrap:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - database
+
+  proxy:
+    image: nginx:1.31.8-alpine3.24
+    profiles: [dev]
+    user: "101:101"
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:8080"
+    volumes:
+      - ./deploy/nginx.dev.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      frontend:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,uid=101,gid=101,mode=1770,size=16m
+      - /var/cache/nginx:rw,noexec,nosuid,uid=101,gid=101,mode=0750,size=16m
+      - /var/run:rw,noexec,nosuid,uid=101,gid=101,mode=0750,size=1m
+      - /etc/nginx/conf.d:rw,noexec,nosuid,uid=101,gid=101,mode=0755,size=1m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 3s
+      start_period: 10s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - app
+      # Réseau non interne : Docker ne publie pas de port pour un conteneur uniquement relié
+      # à des réseaux internes. Le port reste lié à 127.0.0.1 (poste local seulement).
+      - edge
+
+networks:
+  app:
+    driver: bridge
+    internal: true
+  edge:
+    driver: bridge
+  database:
+    driver: bridge
+    internal: true
+
+volumes:
+  postgres_data:

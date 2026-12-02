@@ -1,0 +1,45 @@
+services:
+  # En production, aucun mot de passe par defaut : chaque secret doit venir du fichier .env.
+  api:
+    environment:
+      APP_ENV: production
+      COOKIE_SECURE: "true"
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?DB_APP_PASSWORD requis en production (aucune valeur par defaut)}
+    restart: unless-stopped
+
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis en production (aucune valeur par defaut)}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?DB_APP_PASSWORD requis en production (aucune valeur par defaut)}
+      DB_MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:?DB_MIGRATOR_PASSWORD requis en production (aucune valeur par defaut)}
+      DB_AUDIT_PASSWORD: ${DB_AUDIT_PASSWORD:?DB_AUDIT_PASSWORD requis en production (aucune valeur par defaut)}
+      DB_BACKUP_PASSWORD: ${DB_BACKUP_PASSWORD:?DB_BACKUP_PASSWORD requis en production (aucune valeur par defaut)}
+    restart: unless-stopped
+
+  frontend:
+    depends_on:
+      - api
+    build:
+      target: production
+    environment:
+      TZ: Africa/Casablanca
+    ports:
+      - "80:8080"
+      - "443:8443"
+    volumes:
+      - ${TLS_CERT_DIR:?Set TLS_CERT_DIR to a directory containing fullchain.pem and privkey.pem}:/etc/nginx/certs:ro
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    restart: unless-stopped
+    mem_limit: 128m
+    cpus: 0.50
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    networks:
+      - app
+

@@ -1,0 +1,23 @@
+\set ON_ERROR_STOP on
+
+SELECT 'CREATE ROLE tva_schema_owner NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION'
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'tva_schema_owner') \gexec
+SELECT 'CREATE ROLE tva_migrator LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION'
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'tva_migrator') \gexec
+SELECT 'CREATE ROLE tva_app LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION'
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'tva_app') \gexec
+SELECT 'CREATE ROLE tva_auditor LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION'
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'tva_auditor') \gexec
+SELECT 'CREATE ROLE tva_backup LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS'
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'tva_backup') \gexec
+
+SELECT format('ALTER ROLE tva_app PASSWORD %L', :'app_password') \gexec
+SELECT format('ALTER ROLE tva_migrator PASSWORD %L', :'migrator_password') \gexec
+SELECT format('ALTER ROLE tva_auditor PASSWORD %L', :'audit_password') \gexec
+SELECT format('ALTER ROLE tva_backup PASSWORD %L', :'backup_password') \gexec
+
+GRANT tva_schema_owner TO tva_migrator;
+REVOKE CONNECT ON DATABASE :"DBNAME" FROM PUBLIC;
+GRANT CONNECT ON DATABASE :"DBNAME" TO tva_schema_owner, tva_migrator, tva_app, tva_auditor, tva_backup;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE, CREATE ON SCHEMA public TO tva_schema_owner;

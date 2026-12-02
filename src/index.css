@@ -1,0 +1,100 @@
+@import 'tailwindcss';
+
+:root {
+  color: #111111;
+  background-color: #faf8f5;
+  font-family: 'Inter', 'Segoe UI', sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color-scheme: light;
+}
+
+html {
+  background: #faf8f5;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: #faf8f5;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  body,
+  input,
+  select,
+  button {
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+  }
+
+  @media print {
+    body {
+      background: white !important;
+    }
+
+    .print-panel {
+      box-shadow: none !important;
+      border-color: #d6d0c7 !important;
+    }
+
+    nav,
+    aside,
+    .print\:hidden {
+      display: none !important;
+    }
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    margin: 0;
+    color: #111111;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  button,
+  input,
+  select {
+    font: inherit;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-2xl border border-[#E5E0D8] bg-[#F3EFEA] shadow-sm;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-[#111111] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#202020];
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-[#E5E0D8] bg-white px-4 py-2.5 text-sm font-medium text-[#111111] transition hover:border-[#111111];
+  }
+
+  .muted {
+    @apply text-[#5C5852];
+  }
+}
